@@ -1,0 +1,20 @@
+{
+  "name": "safe-migration",
+  "interface": {
+    "displayName": "safe-migration"
+  },
+  "plugins": [
+    {
+      "name": "safe-migration",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/PoserDungeon2003/safe-migration.git"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

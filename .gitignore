@@ -1,0 +1,17 @@
+# OS / editor / tooling
+.DS_Store
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.idea/
+.vscode/
+
+# build artifact from scripts/build-skill.sh
+/dist/
+
+# eval cases and results (local only)
+/evals/
+
+# local Claude Code settings
+.claude/settings.local.json

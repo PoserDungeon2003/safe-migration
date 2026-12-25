@@ -1,0 +1,27 @@
+{
+  "name": "safe-migration",
+  "version": "0.1.0",
+  "description": "Review SQL and ORM database migrations for table locks, data loss and broken rollbacks before they reach production.",
+  "author": {
+    "name": "Ngo Quang Thang"
+  },
+  "homepage": "https://github.com/PoserDungeon2003/safe-migration",
+  "repository": "https://github.com/PoserDungeon2003/safe-migration",
+  "license": "MIT",
+  "keywords": [
+    "database",
+    "migration",
+    "schema",
+    "postgresql",
+    "mysql",
+    "mariadb",
+    "locks",
+    "rollback",
+    "data-loss",
+    "prisma",
+    "rails",
+    "django",
+    "alembic",
+    "flyway"
+  ]
+}

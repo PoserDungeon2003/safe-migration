@@ -1,0 +1,21 @@
+{
+  "name": "safe-migration",
+  "metadata": {
+    "description": "Review SQL and ORM database migrations for table locks, data loss and broken rollbacks before they reach production."
+  },
+  "owner": {
+    "name": "Ngo Quang Thang"
+  },
+  "plugins": [
+    {
+      "name": "safe-migration",
+      "description": "Review SQL and ORM database migrations for table locks, data loss and broken rollbacks before they reach production.",
+      "author": {
+        "name": "Ngo Quang Thang"
+      },
+      "source": "./",
+      "category": "development",
+      "homepage": "https://github.com/PoserDungeon2003/safe-migration"
+    }
+  ]
+}
