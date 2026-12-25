@@ -71,6 +71,7 @@ Go through the statements in order and ask three questions of each.
 - Does the down lose data that existed before the up? Losing only what was written to a column or table the up created is normal for a rollback. Give it one line under Rollback; it is not a finding and does not change the verdict.
 - If it fails halfway, what state is left? MySQL DDL commits statement by statement, and Postgres concurrent operations run outside a transaction.
 - Can the previous app version run on the new schema? During a deploy, old and new code run together, and an app rollback puts old code on the new schema.
+- Does your rollback advice hold at every step of the rollout? Say how far back the app can go from each release, and whether writes must stop first. "The old code keeps working" is a claim to check, not a default: it fails once a new column is required that the old code never fills in.
 
 ## 3. Rate the findings
 
@@ -95,9 +96,19 @@ Give each blocker and warning a concrete fix with SQL, in the same format as the
 3. **Backfill:** only once every running instance writes both, copy existing rows in small committed batches, outside the schema migration, resumable if it stops. Backfill any earlier and rows written afterwards by the old code stay empty, so users see missing values after the switch.
 4. **Switch:** verify the data, then deploy code that reads the new structure and still writes both, so this deploy can be rolled back.
 5. **Remove from code:** deploy code that neither reads nor writes the old column, with it gone from the ORM model or schema file too. ORMs such as Prisma select every column in the model, so a column still listed there is still being read. If the ORM tool generates the drop at this point, hold that migration back.
-6. **Drop:** in a later release, when every running instance has the code from step 5, drop the old column in its own migration, with a short lock timeout.
+6. **Drop:** in a later release, when every running instance has the code from step 5. If the new column must be `NOT NULL`, enforce it now and not before, so that every earlier step can be rolled back. Then drop the old column in its own migration, with a short lock timeout.
 
-Steps 5 and 6 never share a release. To drop a column with no replacement, make it optional first, then do steps 5 and 6. The SQL is in the column recipes: below for PostgreSQL, and in the reference for MySQL.
+Steps 5 and 6 never share a release.
+
+**A direct `RENAME COLUMN` is not a shortcut for this.** It keeps the data, but from that moment every instance still running the old code fails, and so does the new code until the rename has run. It is acceptable only when the user has said the app will be stopped for the migration and the deploy together. Otherwise give the four-release rollout as the plan, and mention the direct rename in at most one sentence, with that condition. Never offer it as the simple option.
+
+**Dropping a column with no replacement** is three releases, not two. The first is the one that gets forgotten:
+
+1. **Make it optional:** a migration that removes the `NOT NULL`, or sets a default in MySQL. If the column is required and this is missing, every insert fails from release 2 until the drop. A migration that only says `DROP COLUMN` does not show whether the column is required, so include this step whenever you cannot see the definition. It is instant, and harmless if the column was already optional.
+2. **Remove from code:** as step 5 above.
+3. **Drop:** as step 6 above.
+
+The SQL is in the column recipes: below for PostgreSQL, and in the reference for MySQL.
 
 **Give every transaction its own SQL block, labelled with where it runs**, such as "migration file 2" or "outside a transaction". People paste a block into one file, and most tools wrap a file in one transaction. In Postgres this decides whether the rewrite is safe:
 
@@ -193,45 +204,59 @@ ALTER TABLE users DROP COLUMN old_notes;
 
 `DROP NOT NULL` is metadata only, and does nothing if the column is already nullable, so include it when you cannot see the definition.
 
-**Replace or rename a column.** Four releases, in this order.
+**Rename or replace a column.** Four releases. Copy this whole block into the report as the rollout and rollback, and change only the names, the type and the key. The `Code:` and `Wait:` lines matter as much as the SQL: without them people lose data or inserts fail. Leave out step 4a only if the new column may stay empty. Do not move it earlier: while the column is still optional, the original code can come back without its inserts failing.
 
+````markdown
+## Safe rollout
+
+**Release 1: add the new column, write both**
+
+Migration, runs before the code. `DROP NOT NULL` belongs here, not next to the drop: from release 3 the app no longer fills in `full_name`, and every insert would fail.
 ```sql
--- release 1, migration: add the new column and make the old one optional
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE users ADD COLUMN display_name text;
 ALTER TABLE users ALTER COLUMN full_name DROP NOT NULL;
 ```
+Code: every insert and update writes both `full_name` and `display_name`. Reads still use `full_name`. The ORM model lists both columns as optional, and `display_name` stays optional until step 4a.
 
-Release 1 code writes both columns and still reads the old one. Wait until every running instance has it, because rows written by older code after the backfill would stay empty. Then backfill:
+**Step 1b: backfill, outside the migration tool**
 
+Wait: until every running instance has the release 1 code. Rows that older code writes after the backfill would have a missing or outdated `display_name`. `IS DISTINCT FROM` also catches rows that old code updated during the deploy. Repeat until it updates 0 rows:
 ```sql
--- outside the migration tool; repeat until it updates 0 rows
 UPDATE users SET display_name = full_name
 WHERE id IN (
-  SELECT id FROM users WHERE display_name IS NULL AND full_name IS NOT NULL
+  SELECT id FROM users WHERE display_name IS DISTINCT FROM full_name
   ORDER BY id LIMIT 5000 FOR UPDATE SKIP LOCKED
 );
 ```
-
+This must return 0 before going on:
 ```sql
--- must return 0 before release 2
-SELECT count(*) FROM users WHERE display_name IS NULL AND full_name IS NOT NULL;
+SELECT count(*) FROM users WHERE display_name IS DISTINCT FROM full_name;
 ```
 
-If the new column must be `NOT NULL`, enforce it now, in three files:
+**Release 2: read the new column**
 
+Code: reads use `display_name`. Writes still fill in both.
+
+**Release 3: stop using the old column**
+
+Wait: until every running instance has the release 2 code. Code: nothing reads or writes `full_name`, and it is removed from the ORM model. If the tool generates a migration that drops it, hold that back for release 4.
+
+**Release 4: make the new column required, then drop the old one**
+
+Wait: until every running instance has the release 3 code.
+
+**Step 4a: make `display_name` required, in three migration files**
 ```sql
 -- file 1
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE users ADD CONSTRAINT users_display_name_nn CHECK (display_name IS NOT NULL) NOT VALID;
 ```
-
 ```sql
 -- file 2
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE users VALIDATE CONSTRAINT users_display_name_nn;
 ```
-
 ```sql
 -- file 3
 SET LOCAL lock_timeout = '5s';
@@ -239,13 +264,27 @@ ALTER TABLE users ALTER COLUMN display_name SET NOT NULL;
 ALTER TABLE users DROP CONSTRAINT users_display_name_nn;
 ```
 
-Release 2 code reads the new column and still writes both. Release 3 code neither reads nor writes `full_name`, and it is gone from the ORM model. Without the `DROP NOT NULL` in release 1, every insert would fail from here on.
-
+**Step 4b: drop the old column, in its own migration file**
 ```sql
--- release 4, migration: only when every running instance has the release 3 code
 SET LOCAL lock_timeout = '5s';
 ALTER TABLE users DROP COLUMN full_name;
 ```
+
+## Rollback
+
+- **From release 1 to the original code:** safe, because `display_name` is still optional. Rows written meanwhile have a missing or outdated `display_name`, so repeat step 1b, with its wait, before moving forward again.
+- **From release 2 to 1, or 3 to 2:** safe.
+- **From release 3 to anything before release 2:** rows written under release 3 have a missing or outdated `full_name`. Deploy the release 2 code everywhere first, then run this until it updates 0 rows, and only then go further back:
+```sql
+UPDATE users SET full_name = display_name
+WHERE id IN (
+  SELECT id FROM users WHERE full_name IS DISTINCT FROM display_name
+  ORDER BY id LIMIT 5000 FOR UPDATE SKIP LOCKED
+);
+```
+- **After step 4a:** the release 1, 2 and 3 code still works. The original code does not: it never fills in `display_name`, so its inserts fail.
+- **After step 4b:** older code fails until `full_name` is added again and filled from `display_name`.
+````
 
 ## Report format
 
@@ -267,7 +306,7 @@ The reader is deciding whether to press the button, often in a hurry. Lead with 
 - **Fix:** <what to do; SQL here or a pointer to the rollout>
 
 ## Safe rollout
-<Ordered steps with SQL and deploy boundaries.>
+<Ordered steps with SQL and deploy boundaries. For each dropped column: release 1 makes it optional, release 2 removes it from code, release 3 drops it.>
 
 ## Rollback
 <What cannot be undone, the state after a partial failure, and the down script if it is missing.>
@@ -279,7 +318,7 @@ The reader is deciding whether to press the button, often in a hurry. Lead with 
 Limits that keep it readable:
 
 - **Impact and Fix:** two sentences each, plus SQL. Show each piece of SQL once; when there is a rollout, findings point to its step.
-- **Rollback:** three lines at most, only for what is irreversible, broken or missing.
+- **Rollback:** a few lines, only for what is irreversible, broken or missing, or for an order that matters. If the rollout stops writes, the rollback says so too.
 - **Notes:** one line each, and only if the user would act on it. Merge findings that share a cause and a fix.
 - **Sections:** leave out any that add nothing. If one small SQL fix solves everything, put it in the finding and skip the rollout.
 - **Total:** 250 to 450 words of prose. SQL does not count, so never shorten or summarise SQL to save space. Do not repeat the user's facts back or list statements that are fine.
@@ -320,8 +359,10 @@ Before sending the report, check that:
 - every `CONCURRENTLY` block includes the two `SET ... = 0` lines
 - no SQL block mixes statements that need separate transactions
 - every rollout step has its complete SQL, and the word "recipe" appears nowhere, because the user cannot see one
-- every other step that locks an existing table sets a short lock timeout, including each `ALTER` in a multi-step rewrite
-- if a column is dropped, the rollout shows the SQL that makes it optional in a release before the code stops writing it (or says why that is not needed), never in the same file as the drop, removes it from the code in an earlier release than the drop, and shows the drop itself with its lock timeout
-- if a column is replaced, code that writes both columns is fully deployed before the backfill, and the backfill is checked before any code reads the new column
+- every other step that locks an existing table sets a short lock timeout, including each `ALTER` in a multi-step rewrite and in the Rollback section
+- for each dropped column, the rollout contains the SQL that makes it optional, in a release before the code stops writing it. Look for that statement in your draft; if it is not there, add it, or say which definition you saw that makes it unnecessary
+- that statement is never in the same file as the drop, the code stops using the column in an earlier release than the drop, and the drop itself is shown with its lock timeout
+- if a column is renamed or replaced, the rollout is the four-release block, complete: `DROP NOT NULL` (or the MySQL default) in release 1, a line saying the release 1 code writes both columns, a line saying to wait for every instance before the backfill, the new column made `NOT NULL` only in release 4, and the drop after that in a file of its own. A direct rename is not the plan unless the user said the app will be stopped
+- the rollback section is safe to follow on its own, by someone who reads nothing else: steps in order, with "stop writes" and "resume writes" where they are needed, and no promise that old code works on a schema where its inserts would fail
 - if there is no down migration, that is a numbered finding, not only a line under Rollback
 - every blocker and warning has a concrete fix, and the rollout does not reintroduce a problem you flagged

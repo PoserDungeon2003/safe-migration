@@ -50,6 +50,7 @@ bash scripts/build-skill.sh      # needs a clean, committed tree
 | `postgres-mixed-hazards` | PG 15, 40M-row `orders`, wrapped in a transaction | Volatile-default rewrite, blocking index, FK scan, unrecoverable `DROP COLUMN`, missing down. Also a false-alarm check: a constant default must **not** be flagged as a rewrite |
 | `mysql-partial-failure` | MySQL 8.0.35, 25M-row `payments` | COPY on `INT`→`BIGINT`, `VARCHAR` shrink truncation, non-transactional DDL, and correcting the user's belief that a down file means rollback is safe |
 | `mysql-varchar-byte-boundary` | MySQL 8.0.28, utf8mb4 | Widening a `VARCHAR` past 256 bytes forces a table copy. `ADD COLUMN ... AFTER` cannot be instant, so the migration stops half applied |
+| `mysql-partition-housekeeping` | MySQL 8.0.36, `payment_events` partitioned by quarter | Dropping a partition a report still reads, splitting a partition that already holds rows, and an instant column add refused by a FULLTEXT index. Also a false-alarm check: `DROP PARTITION` is brief |
 | `postgres-dropped-column-still-used` | Postgres, app code in the repo | Dropping a column that a raw SQL job and old app instances still read |
 | `postgres-invalid-index-rerun` | Postgres, concurrent index | `IF NOT EXISTS` skips an INVALID index left by a cancelled build |
 | `postgres-not-valid-same-transaction` | Postgres, foreign key | `NOT VALID` and `VALIDATE` in one transaction keep the first lock during the scan |

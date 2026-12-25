@@ -44,7 +44,7 @@ Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on f
 
 The recipes for indexes, foreign keys and checks, `NOT NULL`, and replacing or dropping a column are in `SKILL.md`, under "PostgreSQL recipes". These are the rest. In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
 
-**Time zone.** Find out which zone the stored values are really in, from the code that writes them, and name it in both directions. The down needs the same clause:
+**Time zone.** Find out which zone the stored values are really in, from the code that writes them, and name it in both directions. The down needs the same clause. On a server ahead of UTC, unconverted UTC values come out earlier: with `Asia/Tokyo`, 10:00 is read as Tokyo time and becomes 01:00 UTC.
 
 ```sql
 SET LOCAL lock_timeout = '5s';
@@ -59,7 +59,12 @@ The code that writes the column must change too, and neither order of deploying 
 - Old code on the new column: a value without a zone is read in the session time zone.
 - New code on the old column: drivers that send a zone-aware value as `timestamptz`, such as psycopg, have it converted to the session time zone first.
 
-So stop writes, migrate, deploy the new code, then resume, and do the same for a rollback. If writes cannot stop, add a new `timestamptz` column and use expand and contract. When every session that touches the column runs in UTC, nothing shifts, but check that rather than assume it.
+So the order is the same in both directions, and the review states both:
+
+- **Rollout:** stop writes, run the up, deploy the new code, resume writes.
+- **Rollback:** stop writes, run the down, deploy the old code, resume writes. Without the stop, anything written between the two steps is saved at the wrong time, with no error.
+
+If writes cannot stop, add a new `timestamptz` column and use expand and contract. When every session that touches the column runs in UTC, nothing shifts, but check that rather than assume it.
 
 **Unique.** Look for duplicates first. Deleting them is data loss and needs a decision from the user.
 

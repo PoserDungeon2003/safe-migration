@@ -15,27 +15,42 @@ Checked against the MySQL 8.4 docs for InnoDB online DDL. MariaDB and Aurora dif
 
 | Operation | Method | Writes | Safer form |
 |---|---|---|---|
-| Add column | INSTANT; last position only before 8.0.29; rebuild on 5.7 | yes | State `ALGORITHM=INSTANT` |
+| Add column | INSTANT; last position only before 8.0.29; rebuild on 5.7 | yes | State `ALGORITHM=INSTANT`; see the exceptions below |
 | Add auto-increment column | Rebuild | no | Online schema change tool |
-| Drop column | INSTANT from 8.0.29, else in-place rebuild (slow, but not a COPY) | yes, by default | Data is lost. Make it optional, remove it from code, then drop it in a later deploy; see the recipe |
-| Rename column | INSTANT from 8.0.28, else in place | yes | Breaks running code; expand and contract |
+| Drop column | INSTANT from 8.0.29, else in-place rebuild (slow, but not a COPY) | yes, by default | Data is lost. Make it optional, remove it from code, then drop it in a later deploy; see the recipe, and the exceptions below |
+| Rename column | INSTANT from 8.0.28, else in place | yes | Breaks running code; expand and contract. If another table's foreign key references the column, only `ALGORITHM=INPLACE` works |
 | Set or drop default | INSTANT | yes | Fine |
 | **Change data type** (including `INT` to `BIGINT`) | **COPY** | **no** | Online schema change tool, or new column |
 | Extend `VARCHAR` | In place while the length prefix stays the same size; COPY when crossing from under 256 bytes to 256 or more | yes / no | Count bytes, not characters: `utf8mb4` uses up to 4 each, so with `utf8mb4` any change from 63 or fewer to 64 or more is a COPY, such as `VARCHAR(20)` to `VARCHAR(64)`. Work out both byte sizes before calling it in place, and state `ALGORITHM=INPLACE, LOCK=NONE` |
-| Shrink `VARCHAR` | COPY | no | Truncates if strict mode is off, fails if on |
+| Shrink `VARCHAR` | COPY, however small the change: `VARCHAR(63)` to `VARCHAR(60)` too. `ALGORITHM=INPLACE` is refused | no | Truncates if strict mode is off, fails if on. In a rollback, leave the column wide: old code works with it |
 | `NULL` to `NOT NULL` | In place rebuild; needs strict mode; fails if NULLs exist | yes | Backfill first |
+| `NOT NULL` to `NULL` | In place rebuild | yes | Slow on a large table. If the aim is to stop writing the column, set a default instead: it is instant |
 | Append `ENUM` value at the end | INSTANT, if storage size is unchanged | yes | Fine |
 | Insert, reorder or remove `ENUM` value | COPY | no | Append only |
 | Add secondary index | In place | yes | State `LOCK=NONE` |
-| Add FULLTEXT or SPATIAL index | In place | no | Quiet period |
+| Add FULLTEXT or SPATIAL index | In place; the first FULLTEXT index rebuilds the table, unless it has its own `FTS_DOC_ID` column | no | Quiet period |
 | Drop index | In place, metadata only | yes | `ALTER INDEX ... INVISIBLE` first; easy to undo |
 | Add primary key | Rebuild | yes | Expensive; plan disk space |
 | Drop primary key alone | COPY | no | Drop and add in one statement |
 | **Add foreign key** | **COPY** with `foreign_key_checks=1` | **no** | See below |
+| Drop foreign key | In place, metadata only | yes | Fine; adding it back is the expensive part |
+| Rename table | INSTANT | yes | Breaks running code that uses the old name. Privileges granted on the table do not follow it |
 | Convert character set | Rebuild | no | Online schema change tool; check index length and data |
-| Add STORED generated column | COPY | no | VIRTUAL is instant |
+| Add STORED generated column | COPY | no | VIRTUAL is instant, except on partitioned tables |
+| **Drop or truncate partition** | In place, brief | yes | **Deletes the rows in it, with no undo.** First check that no code still reads those rows and that they are past their retention period; if not, wait. `EXCHANGE PARTITION` keeps the rows in a separate table, but takes them out of this one straight away, so queries here lose them just as with a drop. It replaces the backup, not the wait. It swaps rows, so the archive table must be empty: see the recipe |
+| Add partition | In place; RANGE and LIST copy no data | yes for RANGE and LIST, no for HASH and KEY | State `ALGORITHM=INPLACE, LOCK=NONE` for RANGE and LIST |
+| Reorganize, rebuild or coalesce partitions | In place, but copies the rows of the partitions involved | no | Split a partition while it is still empty. If it already holds rows, pause writes or use an online schema change tool |
+| `PARTITION BY`, `REMOVE PARTITIONING` | COPY | no | Online schema change tool |
 
 Instant add and drop use up row versions: 64 per table, 255 from 9.1.0. After that, instant fails until the table is rebuilt.
+
+**Exceptions: when `ALGORITHM=INSTANT` is refused.** A column cannot be added or dropped instantly if the table has a FULLTEXT index or uses `ROW_FORMAT=COMPRESSED`. A column used by a functional index cannot be dropped instantly either. Nor can the change share a statement with one that is not instant. Look for these in the table definition, and if you cannot see it, list it as a check: `SHOW CREATE TABLE`.
+
+The refusal is an error, not a lock, but earlier statements in the file have already committed. The fallback is `ALGORITHM=INPLACE, LOCK=NONE`, which rebuilds the table and needs disk space for a copy. If that is refused too, use an online schema change tool.
+
+With a FULLTEXT index, expect the fallback to be refused: the docs rule out rebuilding such a table in place. Plan an online schema change tool from the start. If the table is small, `ALGORITHM=COPY, LOCK=SHARED` in a quiet period also works, but it blocks writes until it finishes.
+
+Do not remove the clauses to make the error go away, because MySQL may then pick a method that blocks writes.
 
 `LOCK=NONE` is refused when the table has foreign keys with `ON ... CASCADE` or `ON ... SET NULL`.
 
@@ -65,7 +80,7 @@ SET SESSION lock_wait_timeout = 5;
 ALTER TABLE users ALTER COLUMN full_name SET DEFAULT '', ALGORITHM=INSTANT;
 ```
 
-Release 1 code writes both columns and still reads the old one. Backfill only when every running instance has it, because rows written by older code after the backfill would stay empty. Check that none are left before release 2. Release 2 code reads the new column and still writes both. Release 3 code neither reads nor writes `full_name`, and it is gone from the ORM model. Without the default from release 1, every insert would fail from here on in strict mode.
+Release 1 code writes both columns and still reads the old one. Backfill only when every running instance has it, because rows written by older code after the backfill would stay empty or outdated. Copy every row where `NOT (display_name <=> full_name)`, not only the empty ones, and check that none are left before release 2. Release 2 code reads the new column and still writes both. Release 3 code neither reads nor writes `full_name`, and it is gone from the ORM model. Without the default from release 1, every insert would fail from here on in strict mode. If the new column must be `NOT NULL`, enforce it in release 4, before the drop and in its own migration, not earlier: code from before release 1 never fills it in, so its inserts would fail after an app rollback.
 
 ```sql
 -- release 4, migration: only when every running instance has the release 3 code
@@ -80,6 +95,28 @@ ALTER TABLE users DROP COLUMN full_name, ALGORITHM=INSTANT;  -- before 8.0.29: A
 ```sql
 UPDATE users SET status = 'active' WHERE id > :last AND id <= :last + 5000 AND status IS NULL;
 ```
+
+**Archive a partition.** `EXCHANGE PARTITION` swaps the partition's rows with those in the other table. Start with an empty table and never copy the rows into it first: the copy would be swapped straight back into the live table, and a query that reads both tables would count every row twice, with no error. Choose one method, the exchange or a copy followed by a drop, not both.
+
+```sql
+-- migration 1: an empty table with the same columns and indexes, but no partitions
+CREATE TABLE events_2024q1 LIKE events;
+ALTER TABLE events_2024q1 REMOVE PARTITIONING;
+```
+
+```sql
+-- run before migration 2 and keep the result
+SELECT COUNT(*) FROM events PARTITION (p2024q1);
+SELECT COUNT(*) FROM events_2024q1;  -- must be 0
+```
+
+```sql
+-- migration 2: only when nothing needs these rows in the live table any more
+SET SESSION lock_wait_timeout = 5;
+ALTER TABLE events EXCHANGE PARTITION p2024q1 WITH TABLE events_2024q1;
+```
+
+Afterwards the archive must hold the first count and the partition must hold 0. A report that still needs the rows has to read both tables (`UNION ALL`) before migration 2 runs. That is correct before and after the exchange, but only because the archive starts empty.
 
 ## Rollback notes
 
