@@ -2,7 +2,7 @@
 
 All notable changes to `safe-migration` are documented here.
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-25
 
 ### Added
 - The `safe-migration` skill: reviews PostgreSQL and MySQL/MariaDB migrations for locks, data loss and broken rollbacks, and proposes a safe rollout.
