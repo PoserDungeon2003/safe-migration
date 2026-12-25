@@ -12,7 +12,7 @@ Checked against the PostgreSQL 18 docs for `ALTER TABLE`, `CREATE INDEX` and `AL
 
 `ALTER TABLE` takes ACCESS EXCLUSIVE unless noted. With several subcommands, the strictest lock applies to all. Locks last until the transaction ends.
 
-Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on failure. Without it, a waiting ALTER blocks all later queries on that table. `statement_timeout` is different: it also limits the running time, so do not set it low for validation.
+Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on failure. Without it, a waiting ALTER blocks all later queries on that table. It limits only the wait for a lock, not how long the lock is then held. `statement_timeout` is different: it also limits the running time, so do not set it low for validation.
 
 **Exception: turn both timeouts off for `CREATE INDEX CONCURRENTLY`, `DROP INDEX CONCURRENTLY` and `REINDEX ... CONCURRENTLY`.** They wait for older transactions to finish, and `lock_timeout` counts that wait. One long transaction can then cancel the build and leave an INVALID index, so it is not safe to simply retry. Waiting is harmless here, because these commands do not block reads or writes.
 
@@ -34,7 +34,7 @@ Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on f
 | `ADD CHECK` | Full scan under ACCESS EXCLUSIVE | `NOT VALID`, then `VALIDATE` |
 | `ADD UNIQUE` / `ADD PRIMARY KEY` | Builds index under ACCESS EXCLUSIVE | Build index concurrently, then `USING INDEX` |
 | `RENAME` column or table | Instant, but breaks running code | Expand and contract; a view can cover a table rename |
-| `DROP COLUMN` | Instant, data is lost, breaks code that still names it. ORMs often select every known column | Remove from code first, drop in a later deploy |
+| `DROP COLUMN` | Instant, data is lost, breaks code that still names it. ORMs often select every known column | Make it optional, remove it from code, then drop it in a later deploy; see the recipe in `SKILL.md` |
 | `ATTACH PARTITION` | Scans the attached table, and the default partition | Add a matching valid `CHECK` first |
 | `VACUUM FULL`, `CLUSTER` | Rewrites under ACCESS EXCLUSIVE | `pg_repack` or similar |
 | `REFRESH MATERIALIZED VIEW` | Blocks reads of the view | `CONCURRENTLY` (needs a unique index) |
@@ -42,65 +42,7 @@ Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on f
 
 ## Recipes
 
-In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
-
-**Index.** `CONCURRENTLY` cannot run inside a transaction block, so turn off the tool's wrapper: Rails `disable_ddl_transaction!`, Django `atomic = False` with `AddIndexConcurrently`, Alembic `autocommit_block()`, Flyway `executeInTransaction=false`, Knex `config = { transaction: false }`. For other tools, check their docs. Put it in its own migration.
-
-A failed build leaves an INVALID index, which still slows writes. `IF NOT EXISTS` would then skip over it, so drop it before retrying:
-
-```sql
-SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
-SET lock_timeout = 0;
-SET statement_timeout = 0;
--- only if the query above lists it:
-DROP INDEX CONCURRENTLY idx_orders_user_id;
-CREATE INDEX CONCURRENTLY idx_orders_user_id ON orders (user_id);
-RESET lock_timeout;
-RESET statement_timeout;
-```
-
-Before starting, look for long-running transactions in `pg_stat_activity`, since the build waits for them.
-
-It is not supported on a partitioned parent: build on each partition concurrently, then create the parent index.
-
-**Foreign key or check.** Commit between the steps, otherwise the first lock is held during the scan.
-
-```sql
-SET LOCAL lock_timeout = '5s';
-ALTER TABLE orders ADD CONSTRAINT orders_user_fk
-  FOREIGN KEY (user_id) REFERENCES users (id) NOT VALID;
-```
-
-```sql
--- next migration file, after the first has committed
-SET LOCAL lock_timeout = '5s';
-ALTER TABLE orders VALIDATE CONSTRAINT orders_user_fk;
-```
-
-New writes are checked straight away, so fix the application first if it still writes bad rows. Postgres does not index the referencing column by itself; without an index, deletes on the parent scan the child.
-
-**NOT NULL (PG 12+).** The validated check lets `SET NOT NULL` skip its scan. This takes three migration files, each committed before the next:
-
-```sql
--- file 1
-SET LOCAL lock_timeout = '5s';
-ALTER TABLE users ADD CONSTRAINT users_email_nn CHECK (email IS NOT NULL) NOT VALID;
-```
-
-```sql
--- file 2: sharing a transaction with file 1 would block reads and writes for the whole scan
-SET LOCAL lock_timeout = '5s';
-ALTER TABLE users VALIDATE CONSTRAINT users_email_nn;
-```
-
-```sql
--- file 3
-SET LOCAL lock_timeout = '5s';
-ALTER TABLE users ALTER COLUMN email SET NOT NULL;
-ALTER TABLE users DROP CONSTRAINT users_email_nn;
-```
-
-PG 18 also accepts `ADD CONSTRAINT ... NOT NULL email NOT VALID` directly.
+The recipes for indexes, foreign keys and checks, `NOT NULL`, and replacing or dropping a column are in `SKILL.md`, under "PostgreSQL recipes". These are the rest. In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
 
 **Time zone.** Find out which zone the stored values are really in, from the code that writes them, and name it in both directions. The down needs the same clause:
 
