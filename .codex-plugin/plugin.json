@@ -1,6 +1,6 @@
 {
   "name": "safe-migration",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Review SQL and ORM database migrations for table locks, data loss and broken rollbacks before they reach production.",
   "author": {
     "name": "Ngo Quang Thang"

@@ -2,6 +2,19 @@
 
 All notable changes to `safe-migration` are documented here.
 
+## [0.1.1] - 2026-12-25
+
+### Added
+- MySQL: partition operations, making a column nullable, dropping a foreign key and renaming a table.
+- MySQL: when `ALGORITHM=INSTANT` is refused, such as on tables with a FULLTEXT index, and what to do instead.
+- MySQL: how to archive a partition without counting its rows twice.
+
+### Changed
+- Dropping a column now has its own numbered steps, starting with making it optional, so that inserts keep working when the app stops writing it.
+- Rollback advice now says when writes must stop, and how far back the app can safely go.
+- Renaming a column is now one complete four-release plan, and a direct rename is only suggested when the app will be stopped. The new column is made required last, so earlier releases can be rolled back.
+- MySQL: shrinking a `VARCHAR` is always a table copy, and a rollback should leave the column wide.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added

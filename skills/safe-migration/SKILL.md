@@ -3,7 +3,7 @@ name: safe-migration
 description: Checks database migrations and schema changes for table locks, data loss and broken rollbacks before they reach production, and rewrites risky steps into a safe rollout. Load this skill before answering whenever the user shares, asks about or is about to run a migration on PostgreSQL or MySQL/MariaDB, whether raw SQL or from Prisma, Rails, Django, Alembic, Flyway, Knex, TypeORM or Liquibase. Load it even when the change looks small, already follows best practice, or the answer seems obvious, because those are the migrations whose hazards get missed. It covers adding, dropping, renaming or retyping columns, indexes, constraints, NOT NULL and backfills, and questions like "can I ship this?", "will this lock the table?", "can we roll this back?" or "it failed halfway, what now?". Not for tuning slow queries, designing a schema from scratch with no migration to check, or moving data between database servers or cloud providers.
 license: MIT
 metadata:
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # Safe migration
