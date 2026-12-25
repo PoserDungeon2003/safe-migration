@@ -42,6 +42,8 @@ Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on f
 
 ## Recipes
 
+In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
+
 **Index.** `CONCURRENTLY` cannot run inside a transaction block, so turn off the tool's wrapper: Rails `disable_ddl_transaction!`, Django `atomic = False` with `AddIndexConcurrently`, Alembic `autocommit_block()`, Flyway `executeInTransaction=false`, Knex `config = { transaction: false }`. For other tools, check their docs. Put it in its own migration.
 
 A failed build leaves an INVALID index, which still slows writes. `IF NOT EXISTS` would then skip over it, so drop it before retrying:
@@ -64,19 +66,36 @@ It is not supported on a partitioned parent: build on each partition concurrentl
 **Foreign key or check.** Commit between the steps, otherwise the first lock is held during the scan.
 
 ```sql
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE orders ADD CONSTRAINT orders_user_fk
   FOREIGN KEY (user_id) REFERENCES users (id) NOT VALID;
--- separate transaction
+```
+
+```sql
+-- next migration file, after the first has committed
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE orders VALIDATE CONSTRAINT orders_user_fk;
 ```
 
 New writes are checked straight away, so fix the application first if it still writes bad rows. Postgres does not index the referencing column by itself; without an index, deletes on the parent scan the child.
 
-**NOT NULL (PG 12+).** The validated check lets `SET NOT NULL` skip its scan. Run each statement in its own transaction:
+**NOT NULL (PG 12+).** The validated check lets `SET NOT NULL` skip its scan. This takes three migration files, each committed before the next:
 
 ```sql
+-- file 1
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE users ADD CONSTRAINT users_email_nn CHECK (email IS NOT NULL) NOT VALID;
+```
+
+```sql
+-- file 2: sharing a transaction with file 1 would block reads and writes for the whole scan
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE users VALIDATE CONSTRAINT users_email_nn;
+```
+
+```sql
+-- file 3
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE users ALTER COLUMN email SET NOT NULL;
 ALTER TABLE users DROP CONSTRAINT users_email_nn;
 ```
@@ -86,8 +105,10 @@ PG 18 also accepts `ADD CONSTRAINT ... NOT NULL email NOT VALID` directly.
 **Time zone.** Find out which zone the stored values are really in, from the code that writes them, and name it in both directions. The down needs the same clause:
 
 ```sql
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE events ALTER COLUMN happened_at TYPE timestamptz USING happened_at AT TIME ZONE 'UTC';
 -- down
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE events ALTER COLUMN happened_at TYPE timestamp USING happened_at AT TIME ZONE 'UTC';
 ```
 
@@ -101,7 +122,13 @@ So stop writes, migrate, deploy the new code, then resume, and do the same for a
 **Unique.** Look for duplicates first. Deleting them is data loss and needs a decision from the user.
 
 ```sql
+-- outside a transaction, timeouts off as in the index recipe
 CREATE UNIQUE INDEX CONCURRENTLY users_email_key ON users (email);
+```
+
+```sql
+-- next migration file
+SET LOCAL lock_timeout = '5s';
 ALTER TABLE users ADD CONSTRAINT users_email_key UNIQUE USING INDEX users_email_key;
 ```
 

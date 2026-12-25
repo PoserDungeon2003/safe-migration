@@ -31,7 +31,7 @@ Do not stop to ask about anything missing. Assume the table is large and busy, s
 
 ## 2. Check every statement
 
-Read the reference for the engine first; it holds the lock behaviour and the safe rewrites:
+**Open the reference for the engine before judging any statement, every time, even if you know the engine well.** The rewrites have details that are easy to get wrong from memory, and a wrong rewrite causes the outage this review is meant to prevent:
 
 - PostgreSQL: [references/postgres.md](references/postgres.md)
 - MySQL / MariaDB: [references/mysql.md](references/mysql.md)
@@ -82,6 +82,13 @@ Give each blocker and warning a concrete fix with SQL, in the same format as the
 4. **Switch:** verify the data, then deploy code that reads the new structure.
 5. **Contract:** once rollback to the old code is no longer needed, drop the old structure in its own migration.
 
+**Give every transaction its own SQL block, labelled with where it runs**, such as "migration file 2" or "outside a transaction". People paste a block into one file, and most tools wrap a file in one transaction. In Postgres this decides whether the rewrite is safe:
+
+- `ADD CONSTRAINT ... NOT VALID` and `VALIDATE CONSTRAINT` never share a block. Together, the first lock is held for the whole scan.
+- `CREATE INDEX CONCURRENTLY` gets a block of its own, outside a transaction, with `lock_timeout` and `statement_timeout` off. Do not apply a general "set a lock timeout on every step" rule to it.
+
+**Write out the SQL of every rollout step in full**, with the real table and column names and its timeout line. A step described only in a sentence, such as "add the check, validate it, then set NOT NULL", loses the details that make it safe. The user cannot see this skill's files, so never send them to "the reference" or "the recipe": copy the SQL into the report.
+
 Show where each deploy boundary falls, since merging the steps into one release brings the original risk back. Keep the fix proportional: a small, quiet table may only need a lock timeout.
 
 If a step cannot be reversed, do not write a down script that pretends otherwise. Say it is irreversible, and what recovery relies on, such as a verified backup or a copy of the data.
@@ -121,7 +128,7 @@ Limits that keep it readable:
 - **Rollback:** three lines at most, only for what is irreversible, broken or missing.
 - **Notes:** one line each, and only if the user would act on it. Merge findings that share a cause and a fix.
 - **Sections:** leave out any that add nothing. If one small SQL fix solves everything, put it in the finding and skip the rollout.
-- **Total:** 250 to 450 words plus SQL. Do not repeat the user's facts back or list statements that are fine.
+- **Total:** 250 to 450 words of prose. SQL does not count, so never shorten or summarise SQL to save space. Do not repeat the user's facts back or list statements that are fine.
 
 Never drop a blocker, a warning or an irreversible step to meet a limit. Shorten the wording instead.
 
@@ -155,5 +162,9 @@ Before sending the report, check that:
 - every statement was judged, and any risky one appears in a finding
 - nothing is said twice, and every section earns its place
 - the verdict matches the highest severity
-- every lock claim matches the reference for this engine and version
+- you opened the reference, and every lock claim and rewrite matches it for this engine and version
+- no SQL block mixes statements that need separate transactions
+- every rollout step has its complete SQL, and nothing points to this skill's own files
+- every other step that locks an existing table sets a short lock timeout, including each `ALTER` in a multi-step rewrite
+- if there is no down migration, that is a numbered finding, not only a line under Rollback
 - every blocker and warning has a concrete fix, and the rollout does not reintroduce a problem you flagged
