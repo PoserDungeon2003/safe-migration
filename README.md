@@ -1,3 +1,5 @@
+<img src="assets/icon.svg" alt="" width="96" height="96">
+
 # safe-migration
 
 An agent skill that reviews database migrations before they reach production. It checks every statement for table locks, data loss and broken rollbacks, then rewrites the risky steps into a safe rollout.
