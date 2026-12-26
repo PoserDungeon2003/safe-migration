@@ -2,6 +2,12 @@
 
 All notable changes to `safe-migration` are documented here.
 
+## [0.1.3] - 2026-12-26
+
+### Changed
+- Reworded a few instructions that the Claude plugin directory refuses, such as a shell example and a settings folder path. The review itself works the same.
+- MySQL: the check for orphan rows before adding a foreign key is a simpler query with the same result.
+
 ## [0.1.2] - 2026-12-26
 
 ### Changed
