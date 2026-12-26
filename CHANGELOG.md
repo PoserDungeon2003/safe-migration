@@ -2,6 +2,11 @@
 
 All notable changes to `safe-migration` are documented here.
 
+## [0.1.4] - 2026-12-26
+
+### Fixed
+- PostgreSQL: the index recipe now says to send each statement on its own. A `CREATE INDEX CONCURRENTLY` in the same string as its `SET` lines, such as one Django `RunSQL` string, is refused by Postgres.
+
 ## [0.1.3] - 2026-12-26
 
 ### Changed
