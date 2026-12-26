@@ -56,6 +56,18 @@ def test_plugin_holds_only_files_the_directory_accepts():
     assert (PLUGIN / 'LICENSE').read_bytes() == (ROOT / 'LICENSE').read_bytes()
 
 
+def test_plugin_text_avoids_what_the_directory_flags():
+    # The directory matches words in every file, so harmless mentions are refused too.
+    flagged = re.compile(
+        r'```(?:bash|sh|shell|zsh|console)\b|~/|\.claude\b|\.mcp\.json|\.env\b|\b(?:CLAUDE|AGENTS)\.md'
+        r'|\$\{?[A-Za-z_]|&#?\w+;|!`|--allowed-?tools|SessionStart|(?:Pre|Post)ToolUse'
+        r'|\b(?:npm|npx|pnpm|yarn|pip|pipx|uvx|brew|curl|wget|sudo|chmod|docker|pwd|install(?:ed|s)?)\b', re.I)
+    for path in PLUGIN.rglob('*'):
+        if path.suffix in {'.md', '.json'} and path.relative_to(PLUGIN).parts[0] != 'evals':
+            found = flagged.findall(path.read_text(encoding='utf-8'))
+            assert not found, (path, found)
+
+
 def test_skill_links_stay_inside_the_skill_folder():
     links = re.findall(r'\]\(([^)#]+)\)', TEXT)
     assert links

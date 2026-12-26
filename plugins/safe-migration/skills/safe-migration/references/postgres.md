@@ -34,7 +34,7 @@ Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on f
 | `ADD CHECK` | Full scan under ACCESS EXCLUSIVE | `NOT VALID`, then `VALIDATE` |
 | `ADD UNIQUE` / `ADD PRIMARY KEY` | Builds index under ACCESS EXCLUSIVE | Build index concurrently, then `USING INDEX` |
 | `RENAME` column or table | Instant, but breaks running code | Expand and contract; a view can cover a table rename |
-| `DROP COLUMN` | Instant, data is lost, breaks code that still names it. ORMs often select every known column | Make it optional, remove it from code, then drop it in a later deploy; see the recipe in `SKILL.md` |
+| `DROP COLUMN` | Instant, data is lost, breaks code that still names it. ORMs often select every known column | Make it optional, remove it from code, then drop it in a later deploy; see the recipe in the main skill file |
 | `ATTACH PARTITION` | Scans the attached table, and the default partition | Add a matching valid `CHECK` first |
 | `VACUUM FULL`, `CLUSTER` | Rewrites under ACCESS EXCLUSIVE | `pg_repack` or similar |
 | `REFRESH MATERIALIZED VIEW` | Blocks reads of the view | `CONCURRENTLY` (needs a unique index) |
@@ -42,7 +42,7 @@ Set `SET lock_timeout = '5s';` (`SET LOCAL` inside a transaction) and retry on f
 
 ## Recipes
 
-The recipes for indexes, foreign keys and checks, `NOT NULL`, and replacing or dropping a column are in `SKILL.md`, under "PostgreSQL recipes". These are the rest. In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
+The recipes for indexes, foreign keys and checks, `NOT NULL`, and replacing or dropping a column are in the main skill file, under "PostgreSQL recipes". These are the rest. In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
 
 **Time zone.** Find out which zone the stored values are really in, from the code that writes them, and name it in both directions. The down needs the same clause. On a server ahead of UTC, unconverted UTC values come out earlier: with `Asia/Tokyo`, 10:00 is read as Tokyo time and becomes 01:00 UTC.
 

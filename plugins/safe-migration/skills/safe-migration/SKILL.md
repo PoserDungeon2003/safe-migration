@@ -14,17 +14,13 @@ This is a review: read files and the repo freely, but do not run the migration o
 
 ## 1. Gather context
 
-**Start with one shell command that shows where you are and prints the user's files, with each path exactly as the user typed it:**
+**Start with a single terminal call that prints the working directory, lists what is in it, and prints the user's files, up and down, with each path exactly as the user typed it.**
 
-```bash
-pwd; ls -la; cat migrations/0042_example.up.sql migrations/0042_example.down.sql
-```
+The terminal already runs in the user's project, so a path like `migrations/...` works as it is. Do not turn it into an absolute path yourself. The only folder you have been told about so far is this skill's own, and the user's files are not there. For tools that need an absolute path, join the user's path to the working directory you printed.
 
-The shell already runs in the user's project, so a path like `migrations/...` works as it is. Do not turn it into an absolute path yourself. The only folder you have been told about so far is this skill's own, and the user's files are not there. For tools that need an absolute path, join the user's path to the `pwd` output.
+If a read is refused or a file is missing, compare the path you used with that working directory:
 
-If a read is refused or a file is missing, compare the path you used with the `pwd` output:
-
-- **The path is outside that folder:** you asked for the wrong file. Leave that path alone and run the command above with the path the user typed. This is not a way around the refusal: it opens the file the user asked you to review, in the project they gave you.
+- **The path is outside that folder:** you asked for the wrong file. Leave that path alone and repeat the first call with the path the user typed. This is not a way around the refusal: it opens the file the user asked you to review, in the project they gave you.
 - **The path is inside that folder and still refused:** respect the refusal. Do not try another tool. Tell the user which file you could not open, and ask them to paste it or allow access.
 
 A review of files you never opened is a guess. If you could not read the migration, say so first and give no verdict.
@@ -32,7 +28,7 @@ A review of files you never opened is a guess. If you could not read the migrati
 Find these before judging, because the same SQL can be harmless or an outage depending on them:
 
 - **The migration, up and down.** If the user names no file, look for new or changed migrations in the git diff, then the usual folders (`migrations/`, `db/migrate/`, `prisma/migrations/`, `alembic/versions/`).
-- **Engine and version.** Check `docker-compose`, ORM config, CI config, and SQL dialect. Behaviour differs a lot between versions.
+- **Engine and version.** Check container files, ORM config, CI config, and SQL dialect. Behaviour differs a lot between versions.
 - **The SQL that will actually run.** For ORM migrations, work out the generated SQL. ORMs hide locks, and some turn a rename into a drop plus an add.
 - **Transaction handling.** Does the tool wrap the file in one transaction? In Postgres, locks are held until commit, so one slow statement extends every earlier lock.
 - **Table size and traffic.** Look for hints in the repo. A table created in this same migration is empty and unused, so locks on it do not matter.
@@ -47,7 +43,7 @@ Do not stop to ask about anything missing. Assume the table is large and busy, s
 - PostgreSQL: [references/postgres.md](references/postgres.md)
 - MySQL / MariaDB: [references/mysql.md](references/mysql.md)
 
-These two files sit next to this `SKILL.md`, in the base directory given when the skill loaded. Use that exact path; do not assume `~/.claude/skills`, because the skill may be installed elsewhere.
+These two files are in the `references` folder of this skill's base directory, which was given when the skill loaded. Use that exact path; do not guess a usual location, because the skill can live anywhere.
 
 For another engine, apply the questions below, and say that engine-specific lock behaviour needs checking against its docs.
 
@@ -128,7 +124,7 @@ Start from these and change the names. They hold the details that are easy to lo
 
 In these recipes, `SET LOCAL` assumes the tool wraps the file in a transaction. If it does not, use `SET`, because `SET LOCAL` does nothing there.
 
-**Index.** `CONCURRENTLY` cannot run inside a transaction block, so turn off the tool's wrapper: Rails `disable_ddl_transaction!`, Django `atomic = False` with `AddIndexConcurrently`, Alembic `autocommit_block()`, Flyway `executeInTransaction=false`, Knex `config = { transaction: false }`. For other tools, check their docs. Put it in its own migration.
+**Index.** `CONCURRENTLY` cannot run inside a transaction block, so turn off the tool's wrapper: Rails disable_ddl_transaction! in the migration class, Django `atomic = False` with `AddIndexConcurrently`, Alembic `autocommit_block()`, Flyway `executeInTransaction=false`, Knex `config = { transaction: false }`. For other tools, check their docs. Put it in its own migration.
 
 A failed build leaves an INVALID index, which still slows writes. `IF NOT EXISTS` would then skip over it, so drop it before retrying:
 

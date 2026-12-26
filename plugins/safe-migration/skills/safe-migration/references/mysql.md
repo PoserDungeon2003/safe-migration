@@ -59,8 +59,8 @@ Do not remove the clauses to make the error go away, because MySQL may then pick
 **Foreign key.** With `SET SESSION foreign_key_checks = 0` it can be added in place, but existing rows are never checked and the constraint may already be broken. Look for orphans before and after:
 
 ```sql
-SELECT o.id FROM orders o LEFT JOIN users u ON u.id = o.user_id
-WHERE o.user_id IS NOT NULL AND u.id IS NULL LIMIT 10;
+SELECT id, user_id FROM orders
+WHERE user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM users) LIMIT 10;
 ```
 
 **Large table changes that copy.** Suggest `gh-ost` or `pt-online-schema-change`. They copy in chunks and swap at the end. Mention limits: gh-ost does not support foreign keys, and pt-osc needs `--alter-foreign-keys-method` and uses triggers. Both need free disk space for a second copy.

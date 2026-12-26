@@ -39,6 +39,7 @@ bash scripts/build-skill.sh      # needs a clean, committed tree
 - Keep the version the same in `SKILL.md` (`metadata.version`) and in the plugin's `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, and add an entry to `CHANGELOG.md`.
 - To release, push a tag `vX.Y.Z`. `.github/workflows/release.yml` runs the tests, builds the bundle and attaches it to a GitHub release.
 - Do not add a `commands/` wrapper. The skill can already be invoked by name, and a wrapper creates a duplicate slash command.
+- The directory also refuses plugin text that looks like a command or names a settings file, even when harmless. Do not put shell blocks, install steps, package manager names, `$VARIABLES`, agent file names or paths such as `~/.claude` in any file under `plugins/safe-migration/`. In a skill, an exclamation mark directly before a backtick reads as a command to run. A test covers the common cases.
 - Link to reference files relative to `SKILL.md`. Do not use host-specific variables such as `${CLAUDE_SKILL_DIR}`.
 
 ## Commit messages
