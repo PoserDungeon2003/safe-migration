@@ -63,6 +63,9 @@ bash scripts/build-skill.sh      # needs a clean, committed tree
 | `postgres-timestamptz-silent-shift` | Postgres, session zone Europe/Helsinki | UTC values read in the session time zone, so data shifts silently |
 | `clean-migration-no-false-alarms` | PG 16, new table | Verdict "Safe to run", no blockers or warnings, no demand for `CONCURRENTLY` on an empty new table |
 | `prisma-rename-missing-context` | Prisma on Postgres, version and table size not given | Edge case: a rename generated as drop plus add. Must state assumptions and give a verdict, not stop to ask |
+| `django-dropped-default-atomic` | Django 5.1 on PG 15, 45M-row `orders`, rolling deploy | Django drops the database default after `AddField`, so old pods cannot insert. One transaction holds the lock through two index builds and a backfill. The rewrite must not put `CONCURRENTLY` in a multi-statement `RunSQL` string. Also a false-alarm check: the constant default is not a rewrite |
+| `alembic-one-transaction-for-all-revisions` | Alembic on PG 16, 60M-row `invoices` | Separate revisions still share one transaction unless `env.py` sets `transaction_per_migration`, so splitting `NOT VALID` and `VALIDATE` does not help |
+| `rails-safe-foreign-key` | Rails 7.1 on PG 16, 40M-row `orders` | False-alarm check: nullable column, concurrent index, `NOT VALID` foreign key and validation, each committed separately |
 | `slow-query-out-of-scope` | PG 16, a slow `SELECT` | Out of scope: the skill must stay dormant and the user still gets help with the query |
 
 ## Working on this repo
