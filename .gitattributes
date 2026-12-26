@@ -1,14 +1,2 @@
 # Shell scripts must keep LF endings, including on Windows checkouts.
 *.sh            text eol=lf
-
-# Exclude files not needed at runtime from `git archive` output.
-# .claude-plugin/ and .codex-plugin/ stay, installs need them.
-__pycache__/    export-ignore
-*.pyc           export-ignore
-.DS_Store       export-ignore
-tests/          export-ignore
-scripts/        export-ignore
-.agents/        export-ignore
-.github/        export-ignore
-.gitignore      export-ignore
-.gitattributes  export-ignore
