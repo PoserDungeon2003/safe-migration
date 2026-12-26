@@ -59,8 +59,8 @@ For the best review, say which engine version you run, how big the table is, and
 [AGENTS.md](AGENTS.md) describes the layout and the packaging rules.
 
 ```bash
-python3 -m pytest -q        # packaging checks
-claude --plugin-dir .       # try the working tree in Claude Code
+python3 -m pytest -q                         # packaging checks
+claude --plugin-dir plugins/safe-migration   # try the working tree in Claude Code
 ```
 
 ## License

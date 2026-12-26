@@ -1,5 +1,5 @@
 # Install-time scanner exclusions for scans that start at the repository root.
-# The public bundle is skills/safe-migration/.
+# The public bundle is plugins/safe-migration/skills/safe-migration/.
 .git/
 .venv/
 __pycache__/
@@ -12,6 +12,7 @@ dist/
 .github/
 .agents/
 .claude-plugin/
+.codex-plugin/
 scripts/
 
 # Non-runtime docs, tests and evals

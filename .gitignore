@@ -11,7 +11,7 @@ __pycache__/
 /dist/
 
 # eval cases and results (local only)
-/evals/
+/plugins/safe-migration/evals/
 
 # local Claude Code settings
 .claude/settings.local.json

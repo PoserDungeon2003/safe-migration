@@ -13,7 +13,7 @@
       "author": {
         "name": "Ngo Quang Thang"
       },
-      "source": "./",
+      "source": "./plugins/safe-migration",
       "category": "development",
       "homepage": "https://github.com/PoserDungeon2003/safe-migration"
     }

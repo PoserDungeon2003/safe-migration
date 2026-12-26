@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-SKILL = ROOT / 'skills/safe-migration'
+PLUGIN = ROOT / 'plugins/safe-migration'
+SKILL = PLUGIN / 'skills/safe-migration'
 TEXT = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
 FRONTMATTER = TEXT.split('---\n')[1]
 
@@ -29,17 +30,30 @@ def test_name_and_description_fit_the_spec():
 
 def test_versions_match():
     version = re.search(r'^  version: "([^"]+)"', FRONTMATTER, re.M).group(1)
-    for manifest in ('.claude-plugin/plugin.json', '.codex-plugin/plugin.json'):
+    for manifest in ('plugins/safe-migration/.claude-plugin/plugin.json', 'plugins/safe-migration/.codex-plugin/plugin.json'):
         assert load(manifest)['version'] == version, manifest
     assert f'## [{version}]' in (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8')
 
 
 def test_manifests_point_at_the_one_skill():
-    assert load('.codex-plugin/plugin.json')['skills'] == './skills/'
+    assert load('plugins/safe-migration/.codex-plugin/plugin.json')['skills'] == './skills/'
     for manifest in ('.claude-plugin/marketplace.json', '.agents/plugins/marketplace.json'):
         assert [p['name'] for p in load(manifest)['plugins']] == [SKILL.name], manifest
-    assert not (ROOT / 'SKILL.md').exists()
-    assert not (ROOT / 'commands').exists()
+    assert load('.claude-plugin/marketplace.json')['plugins'][0]['source'] == './plugins/safe-migration'
+    assert load('.agents/plugins/marketplace.json')['plugins'][0]['source']['path'] == './plugins/safe-migration'
+    assert not (PLUGIN / 'SKILL.md').exists()
+    assert not (PLUGIN / 'commands').exists()
+
+
+def test_plugin_holds_only_files_the_directory_accepts():
+    # The Claude plugin directory refuses scripts and repo files from unverified publishers.
+    files = [p for p in PLUGIN.rglob('*') if p.is_file() and p.name != '.DS_Store'
+             and p.relative_to(PLUGIN).parts[0] != 'evals']
+    for path in files:
+        assert path.suffix in {'.md', '.json', '.png'} or path.name == 'LICENSE', path
+        assert path.name.lower() not in {'agents.md', 'claude.md', 'claude.local.md'}, path
+        assert not path.read_bytes().startswith(b'#!'), path
+    assert (PLUGIN / 'LICENSE').read_bytes() == (ROOT / 'LICENSE').read_bytes()
 
 
 def test_skill_links_stay_inside_the_skill_folder():
@@ -50,9 +64,9 @@ def test_skill_links_stay_inside_the_skill_folder():
         assert target.is_file() and SKILL in target.parents, link
 
 
-@pytest.mark.skipif(not (ROOT / 'evals').is_dir(), reason='evals/ is local only')
+@pytest.mark.skipif(not (PLUGIN / 'evals').is_dir(), reason='evals/ is local only')
 def test_eval_cases_are_complete():
-    cases = [p.parent for p in (ROOT / 'evals').glob('*/case.yaml')]
+    cases = [p.parent for p in (PLUGIN / 'evals').glob('*/case.yaml')]
     assert cases
     for case in cases:
         assert f'name: {case.name}\n' in (case / 'case.yaml').read_text(encoding='utf-8'), case.name

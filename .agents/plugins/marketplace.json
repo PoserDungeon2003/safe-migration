@@ -7,8 +7,9 @@
     {
       "name": "safe-migration",
       "source": {
-        "source": "url",
-        "url": "https://github.com/PoserDungeon2003/safe-migration.git"
+        "source": "git-subdir",
+        "url": "https://github.com/PoserDungeon2003/safe-migration.git",
+        "path": "./plugins/safe-migration"
       },
       "policy": {
         "installation": "AVAILABLE",

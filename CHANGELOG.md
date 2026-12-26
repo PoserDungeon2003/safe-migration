@@ -2,6 +2,14 @@
 
 All notable changes to `safe-migration` are documented here.
 
+## [Unreleased]
+
+### Changed
+- The plugin now lives in `plugins/safe-migration/`, so installs no longer include the tests, scripts and repo docs. Install commands are the same.
+
+### Added
+- A plugin icon.
+
 ## [0.1.1] - 2026-12-25
 
 ### Added

@@ -12,7 +12,7 @@ fi
 
 OUT="dist/safe-migration.skill"
 mkdir -p dist
-git archive --format=zip --prefix=safe-migration/ --output="$OUT" HEAD:skills/safe-migration
+git archive --format=zip --prefix=safe-migration/ --output="$OUT" HEAD:plugins/safe-migration/skills/safe-migration
 
 SKILL_MD_COUNT=$(unzip -l "$OUT" | grep -c "SKILL.md" || true)
 if [ "$SKILL_MD_COUNT" -ne 1 ]; then

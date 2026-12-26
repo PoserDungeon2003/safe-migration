@@ -4,18 +4,21 @@ This repo is an [Agent Skills](https://agentskills.io) package, not an applicati
 
 ## Layout
 
-- `skills/safe-migration/`: the skill, one self-contained folder. Installers copy it as a unit, so do not move `SKILL.md` or `references/` out of it.
-- `skills/safe-migration/SKILL.md`: the skill itself. The YAML frontmatter `description` decides when the skill triggers. The body has the review workflow: gather context, check every statement (locks / data loss / rollback), rate findings (Blocker / Warning / Note → verdict), propose a safe rollout, and a fixed report format.
-- `skills/safe-migration/references/postgres.md` and `mysql.md`: engine reference tables of lock behaviour, safe rewrites, recipes and rollback notes. `SKILL.md` tells the model to read the matching one before judging statements. Each states the docs version it was checked against (PostgreSQL 18, MySQL 8.4).
-- `evals/<case>/`: test cases for the skill. **Local only:** the folder is gitignored, so a fresh clone does not have it. It sits at the repo root because that is where `claude plugin eval` looks. They are in the skill-creator eval format (`schema_version: "1.1"`, tagged `skill-creator`):
+- `plugins/safe-migration/`: the plugin, and the folder submitted to the Claude plugin directory. The directory refuses scripts, `AGENTS.md`, `CLAUDE.md` and most file types other than Markdown, JSON, YAML and images, so keep those at the repo root. It has its own `README.md` and `LICENSE`, and the icon at `.claude-plugin/icon.png`.
+- `plugins/safe-migration/skills/safe-migration/`: the skill, one self-contained folder. Installers copy it as a unit, so do not move `SKILL.md` or `references/` out of it.
+- `plugins/safe-migration/skills/safe-migration/SKILL.md`: the skill itself. The YAML frontmatter `description` decides when the skill triggers. The body has the review workflow: gather context, check every statement (locks / data loss / rollback), rate findings (Blocker / Warning / Note → verdict), propose a safe rollout, and a fixed report format.
+- `plugins/safe-migration/skills/safe-migration/references/postgres.md` and `mysql.md`: engine reference tables of lock behaviour, safe rewrites, recipes and rollback notes. `SKILL.md` tells the model to read the matching one before judging statements. Each states the docs version it was checked against (PostgreSQL 18, MySQL 8.4).
+- `plugins/safe-migration/evals/<case>/`: test cases for the skill. **Local only:** the folder is gitignored, so a fresh clone does not have it. It sits in the plugin folder because that is where `claude plugin eval` looks. They are in the skill-creator eval format (`schema_version: "1.1"`, tagged `skill-creator`):
   - `case.yaml`: name, `expected_outcome`, and `context.scaffold_script: place-files.sh`.
   - `prompt.md`: frontmatter (`max_turns`, `timeout_seconds`, `allowed_tools`) plus the user message, written casually like a real user, and ending with `Input files: ...`.
   - `place-files.sh`: copies `files/` into the working directory. Identical in every case.
   - `files/`: the migration SQL under review.
   - `graders/NN-<slug>.md`: one LLM-graded claim per file (`type: llm`, `focus: trace`, `weight: 1`). The body is a single sentence the review must satisfy. The filename slug is the first words of that sentence, kebab-cased, about six words.
-- `.claude-plugin/`: `plugin.json` and `marketplace.json` for Claude Code.
-- `.codex-plugin/plugin.json`: Codex manifest. `"skills": "./skills/"` points at the skill folder.
+- `plugins/safe-migration/.claude-plugin/plugin.json`: Claude Code manifest.
+- `.claude-plugin/marketplace.json`: Claude Code marketplace, pointing at the plugin folder.
+- `plugins/safe-migration/.codex-plugin/plugin.json`: Codex manifest. `"skills": "./skills/"` points at the skill folder.
 - `.agents/plugins/marketplace.json`: marketplace listing for Codex and other agents.
+- `assets/icon.svg`: source of the plugin icon, a database drawn as an open padlock. The plugin's `icon.png` is a 1024px render of it with square corners (no `rx` on the background). Re-render it when the SVG changes.
 - `scripts/build-skill.sh`: builds `dist/safe-migration.skill` for upload to claude.ai.
 - `tests/test_packaging.py`: checks the layout, frontmatter, versions and, when `evals/` is present, eval case structure.
 - `CLAUDE.md`: only `@AGENTS.md`. Edit this file instead.
@@ -24,15 +27,16 @@ This repo is an [Agent Skills](https://agentskills.io) package, not an applicati
 
 ```bash
 python3 -m pytest -q             # packaging checks
-claude plugin validate .         # manifest checks
-claude --plugin-dir .            # try the working tree in Claude Code
+claude plugin validate .         # marketplace check
+claude plugin validate plugins/safe-migration --profile directory   # plugin and directory checks
+claude --plugin-dir plugins/safe-migration   # try the working tree in Claude Code
 bash scripts/build-skill.sh      # needs a clean, committed tree
 ```
 
 ## Packaging rules
 
 - `SKILL.md` frontmatter uses only Agent Skills keys: `name`, `description`, `license`, `allowed-tools`, `metadata`, `compatibility`. claude.ai uploads reject anything else.
-- Keep the version the same in `SKILL.md` (`metadata.version`), `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, and add an entry to `CHANGELOG.md`.
+- Keep the version the same in `SKILL.md` (`metadata.version`) and in the plugin's `.claude-plugin/plugin.json` and `.codex-plugin/plugin.json`, and add an entry to `CHANGELOG.md`.
 - To release, push a tag `vX.Y.Z`. `.github/workflows/release.yml` runs the tests, builds the bundle and attaches it to a GitHub release.
 - Do not add a `commands/` wrapper. The skill can already be invoked by name, and a wrapper creates a duplicate slash command.
 - Link to reference files relative to `SKILL.md`. Do not use host-specific variables such as `${CLAUDE_SKILL_DIR}`.

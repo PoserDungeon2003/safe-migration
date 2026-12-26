@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check that the tag matches the plugin version
-        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version .claude-plugin/plugin.json)"
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version plugins/safe-migration/.claude-plugin/plugin.json)"
       - name: Build .skill artifact
         run: bash scripts/build-skill.sh
       - name: Create GitHub release
