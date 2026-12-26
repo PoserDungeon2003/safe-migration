@@ -141,6 +141,12 @@ RESET statement_timeout;
 
 Both timeouts are off on purpose, for the drop as well as the build. These commands wait for older transactions, and `lock_timeout` counts that wait, so even `5s` can cancel the build and leave another INVALID index. Waiting is harmless, because they do not block reads or writes. Before starting, look for long-running transactions in `pg_stat_activity`.
 
+**Send these statements one at a time, on the same connection.** Postgres runs a string that holds several statements as one transaction, even with the tool's wrapper off, so the build is refused. In code, give each statement its own call:
+
+- Django: `AddIndexConcurrently`, or `RunSQL` with a list that has one statement per item. On PostgreSQL, Django does not split a single string.
+- Rails and Alembic: one `execute` or `op.execute` per statement.
+- A tool that sends the whole file as one string: put only the build in the file, and turn the timeouts off for that connection or role instead.
+
 It is not supported on a partitioned parent: build on each partition concurrently, then create the parent index.
 
 **Foreign key or check.** Commit between the steps, otherwise the first lock is held during the scan.
@@ -353,6 +359,7 @@ Before sending the report, check that:
 - the verdict matches the highest severity, and no finding is only about a down that drops what its own up created
 - you opened the reference, and every lock claim and rewrite matches it for this engine and version; for PostgreSQL, compare each rollout step with its recipe above, line by line
 - every `CONCURRENTLY` block includes the two `SET ... = 0` lines
+- no code passes `CONCURRENTLY` in one string with another statement, such as a single `RunSQL` or `execute` call that also holds the `SET` lines
 - no SQL block mixes statements that need separate transactions
 - every rollout step has its complete SQL, and the word "recipe" appears nowhere, because the user cannot see one
 - every other step that locks an existing table sets a short lock timeout, including each `ALTER` in a multi-step rewrite and in the Rollback section

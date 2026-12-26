@@ -69,7 +69,7 @@ If writes cannot stop, add a new `timestamptz` column and use expand and contrac
 **Unique.** Look for duplicates first. Deleting them is data loss and needs a decision from the user.
 
 ```sql
--- outside a transaction, timeouts off as in the index recipe
+-- outside a transaction, sent on its own, timeouts off as in the index recipe
 CREATE UNIQUE INDEX CONCURRENTLY users_email_key ON users (email);
 ```
 
