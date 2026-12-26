@@ -35,7 +35,7 @@ Choose one method per agent.
 |---|---|
 | Claude Code | The two commands below |
 | Codex, Cursor, Copilot and other [Agent Skills](https://agentskills.io) hosts | `npx skills add PoserDungeon2003/safe-migration -g` |
-| claude.ai | Download `safe-migration.skill` from [Releases](https://github.com/PoserDungeon2003/safe-migration/releases) and upload it as a custom skill |
+| claude.ai | Open [safe-migration in the Claude plugin directory](https://claude.ai/customize/plugins/id/789c13d2-d000-489d-8d0b-8c15b7355f96%40anthropic-plugin-directory) and add it. Or download `safe-migration.skill` from [Releases](https://github.com/PoserDungeon2003/safe-migration/releases) and upload it as a custom skill |
 
 In a Claude Code session:
 
